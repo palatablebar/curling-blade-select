@@ -34,6 +34,10 @@
     "max_humidity_drift": 18.0,
     "softmax_temperature": 1.0
   },
+  "publish_gate": {
+    "max_sheet_temp_spread_c": 3.0,
+    "expected_sheets": []
+  },
   "storage": {
     "db_path": ":memory:",
     "busy_timeout_ms": 5000

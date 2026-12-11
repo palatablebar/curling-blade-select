@@ -51,6 +51,7 @@ class CommitRecord:
     fold_digest: str
     status: str
     committed_ts: int
+    board_json: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize commit record for API inspection."""
@@ -63,6 +64,7 @@ class CommitRecord:
             "fold_digest": self.fold_digest,
             "status": self.status,
             "committed_ts": self.committed_ts,
+            "board_json": self.board_json,
         }
 
 
@@ -73,6 +75,51 @@ class CommitResult:
     commit: CommitRecord
     generation_record: GenerationRecord
     idempotent_replay: bool
+
+
+@dataclass(frozen=True)
+class SessionPin:
+    """Session-scoped frozen scoring context persisted for deterministic resume.
+
+    Within one flood session the board is always scored with the pinned ranking
+    weights and frost baseline captured at the session's first commit, so any
+    batch split, arrival order, or crash-resume sequence reproduces identical
+    ranks and scores for the same received record set.
+    """
+
+    session_key: str
+    weights: RankingWeights
+    baseline_humidity_pct: float
+    pinned_generation: int
+    created_ts: int
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize session pin to a JSON-compatible dictionary."""
+        return {
+            "session_key": self.session_key,
+            "weights": self.weights.to_dict(),
+            "baseline_humidity_pct": self.baseline_humidity_pct,
+            "pinned_generation": self.pinned_generation,
+            "created_ts": self.created_ts,
+        }
+
+
+@dataclass(frozen=True)
+class SessionAcceptedEntry:
+    """One persisted accepted candidate record of a flood session."""
+
+    session_key: str
+    rink_sheet: str
+    blade_sku: str
+    pass_seq: int
+    batch_key: str
+    generation: int
+    payload_json: str
+    accepted_ts: int
+
+    def canonical_key(self) -> tuple[str, str, int]:
+        """Return canonical candidate identity key."""
+        return (self.rink_sheet, self.blade_sku, self.pass_seq)
 
 
 @dataclass(frozen=True)

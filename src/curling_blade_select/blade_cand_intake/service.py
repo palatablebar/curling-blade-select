@@ -80,15 +80,21 @@ class BladeCandidateIntakeService:
         raw_records: Sequence[BladeCandidate | Mapping[str, Any]],
         flood_cutoff_ts: int | None = None,
         num_shards: int | None = None,
+        flood_window_start_ts: int | None = None,
     ) -> IntakeReport:
-        """Sanitize raw records, apply causal and mask filters, and assign canonical shards."""
+        """Sanitize raw records, apply causal and mask filters, and assign canonical shards.
+
+        ``flood_cutoff_ts`` drops records measured after the causal cutoff (future
+        leakage); ``flood_window_start_ts`` drops records measured before the most
+        recent flooding (stale pre-flood ice inspections must not affect the board).
+        """
         shards = self._config.num_shards if num_shards is None else num_shards
         if shards <= 0:
             raise ValueError("num_shards must be positive")
 
         staged: list[BladeCandidate] = []
         rejected: list[RejectedCandidate] = []
-        masked = non_finite = causal = out_of_range = 0
+        masked = non_finite = causal = out_of_range = stale = 0
 
         for item in raw_records:
             raw = _extract_raw_dict(item)
@@ -125,6 +131,10 @@ class BladeCandidateIntakeService:
             if flood_cutoff_ts is not None and measured_ts > flood_cutoff_ts:
                 causal += 1
                 rejected.append(RejectedCandidate(sheet, sku, pass_seq, "future_flood_session"))
+                continue
+            if flood_window_start_ts is not None and measured_ts < flood_window_start_ts:
+                stale += 1
+                rejected.append(RejectedCandidate(sheet, sku, pass_seq, "stale_pre_flood_reading"))
                 continue
 
             cand = BladeCandidate(
@@ -183,6 +193,7 @@ class BladeCandidateIntakeService:
             out_of_range_count=out_of_range,
             duplicate_dropped_count=dups,
             shard_counts=shard_counts,
+            stale_dropped_count=stale,
         )
 
     def partition_by_shard(

@@ -118,7 +118,12 @@ class BladeSelectDispatcher:
 
         top_k = payload.get("top_k")
         flood_cutoff_ts = payload.get("flood_cutoff_ts")
+        flood_window_start_ts = payload.get("flood_window_start_ts")
         expected_gen = payload.get("expected_generation")
+        session_key = payload.get("session_key")
+        expected_sheets = payload.get("expected_sheets")
+        if expected_sheets is not None and not isinstance(expected_sheets, list):
+            raise ValueError("expected_sheets must be a JSON list of sheet identifiers")
         raw_withdrawn = payload.get("withdrawn_keys", [])
         withdrawn_keys = [
             (str(item[0]), str(item[1]), int(item[2])) for item in raw_withdrawn
@@ -130,6 +135,9 @@ class BladeSelectDispatcher:
             flood_cutoff_ts=None if flood_cutoff_ts is None else int(flood_cutoff_ts),
             expected_generation=None if expected_gen is None else int(expected_gen),
             withdrawn_keys=withdrawn_keys,
+            session_key=None if session_key is None else str(session_key),
+            flood_window_start_ts=None if flood_window_start_ts is None else int(flood_window_start_ts),
+            expected_sheets=None if expected_sheets is None else [str(s) for s in expected_sheets],
         )
         return HTTPStatus.OK, result
 

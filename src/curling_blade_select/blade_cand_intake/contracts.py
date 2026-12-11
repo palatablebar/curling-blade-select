@@ -78,6 +78,7 @@ class IntakeReport:
     out_of_range_count: int
     duplicate_dropped_count: int
     shard_counts: dict[int, int]
+    stale_dropped_count: int = 0
 
     def summary_dict(self) -> dict[str, Any]:
         """Return compact counts for API responses and benchmark telemetry."""
@@ -89,5 +90,6 @@ class IntakeReport:
             "causal_dropped_count": self.causal_dropped_count,
             "out_of_range_count": self.out_of_range_count,
             "duplicate_dropped_count": self.duplicate_dropped_count,
+            "stale_dropped_count": self.stale_dropped_count,
             "shard_counts": dict(sorted(self.shard_counts.items())),
         }

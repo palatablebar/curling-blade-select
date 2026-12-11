@@ -94,35 +94,16 @@ class FrostDriftGate:
         """Return currently quarantined rink sheet identifiers."""
         return self._quarantined_sheets
 
-    def evaluate_fold(
+    def _evaluate(
         self,
         fold_state: ShardFoldState,
-        grooming_version: int,
-        logit_overrides: Mapping[str, float] | None = None,
-    ) -> FrostDriftReport:
-        """Evaluate frost buildup per sheet, quarantine outliers, and weight active sheets."""
-        if grooming_version < self._active_version:
-            raise StaleVersionError(
-                f"Stale grooming_version {grooming_version} behind active {self._active_version}"
-            )
-
+        baseline_humidity: float,
+        logit_overrides: Mapping[str, float] | None,
+    ) -> tuple[dict[str, float], tuple[str, ...], tuple[SheetFrostMetric, ...], float]:
+        """Pure quarantine/weight computation under an explicit humidity baseline."""
         sheets = sorted(fold_state.sheet_counts.keys())
         if not sheets:
-            self._active_version = grooming_version
-            self._quarantined_sheets = ()
-            self._history[grooming_version] = _VersionDriftSnapshot(
-                grooming_version=grooming_version,
-                baseline_humidity_pct=self._baseline_humidity,
-                quarantined_sheets=(),
-            )
-            return FrostDriftReport(
-                grooming_version=grooming_version,
-                baseline_humidity_pct=self._baseline_humidity,
-                active_weights={},
-                quarantined_sheets=(),
-                sheet_metrics=(),
-                drift_alert=False,
-            )
+            return {}, (), (), baseline_humidity
 
         mean_frosts: dict[str, float] = {}
         mean_humidities: dict[str, float] = {}
@@ -148,7 +129,7 @@ class FrostDriftGate:
         for sheet in sheets:
             frost_val = mean_frosts[sheet]
             hum_val = mean_humidities[sheet]
-            hum_drift = abs(hum_val - self._baseline_humidity)
+            hum_drift = abs(hum_val - baseline_humidity)
             if logit_overrides is not None and sheet in logit_overrides:
                 raw_logit = float(logit_overrides[sheet])
             else:
@@ -185,7 +166,7 @@ class FrostDriftGate:
                     sample_count=fold_state.sheet_counts[sheet],
                     mean_frost_index=round(mean_frosts[sheet], 6),
                     mean_humidity_pct=round(mean_humidities[sheet], 6),
-                    humidity_drift=round(abs(mean_humidities[sheet] - self._baseline_humidity), 6),
+                    humidity_drift=round(abs(mean_humidities[sheet] - baseline_humidity), 6),
                     raw_logit=round(all_logits[sheet], 6),
                     weight=round(active_weights.get(sheet, 0.0), 10),
                     quarantined=is_q,
@@ -195,14 +176,57 @@ class FrostDriftGate:
 
         if healthy_humidities:
             new_baseline = round(
-                0.7 * self._baseline_humidity
+                0.7 * baseline_humidity
                 + 0.3 * (sum(healthy_humidities) / len(healthy_humidities)),
                 6,
             )
         else:
-            new_baseline = self._baseline_humidity
+            new_baseline = baseline_humidity
 
         quarantined_tuple = tuple(sorted(quarantine_reasons.keys()))
+        return active_weights, quarantined_tuple, tuple(metrics_list), new_baseline
+
+    def assess_fold(
+        self,
+        fold_state: ShardFoldState,
+        baseline_humidity_pct: float | None = None,
+        logit_overrides: Mapping[str, float] | None = None,
+    ) -> FrostDriftReport:
+        """Purely assess a fold under an explicit baseline without mutating gate state.
+
+        Used by the board path so a flood session's quarantine and sheet weights are
+        a deterministic function of the session-pinned baseline, independent of how
+        many batches or restarts preceded the assessment.
+        """
+        baseline = self._baseline_humidity if baseline_humidity_pct is None else float(baseline_humidity_pct)
+        active_weights, quarantined_tuple, metrics, _ = self._evaluate(
+            fold_state, baseline, logit_overrides
+        )
+        return FrostDriftReport(
+            grooming_version=self._active_version,
+            baseline_humidity_pct=baseline,
+            active_weights=active_weights,
+            quarantined_sheets=quarantined_tuple,
+            sheet_metrics=metrics,
+            drift_alert=len(quarantined_tuple) > 0,
+        )
+
+    def evaluate_fold(
+        self,
+        fold_state: ShardFoldState,
+        grooming_version: int,
+        logit_overrides: Mapping[str, float] | None = None,
+    ) -> FrostDriftReport:
+        """Evaluate frost buildup per sheet, quarantine outliers, and weight active sheets."""
+        if grooming_version < self._active_version:
+            raise StaleVersionError(
+                f"Stale grooming_version {grooming_version} behind active {self._active_version}"
+            )
+
+        active_weights, quarantined_tuple, metrics_tuple, new_baseline = self._evaluate(
+            fold_state, self._baseline_humidity, logit_overrides
+        )
+
         self._active_version = grooming_version
         self._baseline_humidity = new_baseline
         self._quarantined_sheets = quarantined_tuple
@@ -217,7 +241,7 @@ class FrostDriftGate:
             baseline_humidity_pct=new_baseline,
             active_weights=active_weights,
             quarantined_sheets=quarantined_tuple,
-            sheet_metrics=tuple(metrics_list),
+            sheet_metrics=metrics_tuple,
             drift_alert=len(quarantined_tuple) > 0,
         )
 

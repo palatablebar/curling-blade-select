@@ -7,6 +7,8 @@ from curling_blade_select.rink_epoch_store.contracts import (
     GenerationConflictError,
     GenerationRecord,
     RollbackReceipt,
+    SessionAcceptedEntry,
+    SessionPin,
 )
 from curling_blade_select.rink_epoch_store.service import (
     RinkEpochStore,
@@ -21,5 +23,7 @@ __all__ = [
     "GenerationRecord",
     "RinkEpochStore",
     "RollbackReceipt",
+    "SessionAcceptedEntry",
+    "SessionPin",
     "compute_payload_digest",
 ]

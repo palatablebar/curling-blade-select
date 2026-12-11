@@ -75,6 +75,33 @@ class TestBladeCandIntake(unittest.TestCase):
         self.assertEqual([c.pass_seq for c in report.accepted], [1, 2])
         self.assertEqual(report.causal_dropped_count, 2)
 
+    def test_drops_stale_pre_flood_readings(self) -> None:
+        svc = BladeCandidateIntakeService()
+        rows = [
+            _sample_record(pass_seq=1, measured_ts=1700000090),
+            _sample_record(pass_seq=2, measured_ts=1700000100),
+            _sample_record(pass_seq=3, measured_ts=1700000101),
+        ]
+        report = svc.ingest(rows, flood_window_start_ts=1700000100)
+        self.assertEqual([c.pass_seq for c in report.accepted], [2, 3])
+        self.assertEqual(report.stale_dropped_count, 1)
+        self.assertEqual(report.summary_dict()["stale_dropped_count"], 1)
+        reasons = {r.pass_seq: r.reason for r in report.rejected}
+        self.assertEqual(reasons[1], "stale_pre_flood_reading")
+
+    def test_flood_window_and_causal_cutoff_combine(self) -> None:
+        svc = BladeCandidateIntakeService()
+        rows = [
+            _sample_record(pass_seq=1, measured_ts=1700000050),
+            _sample_record(pass_seq=2, measured_ts=1700000100),
+            _sample_record(pass_seq=3, measured_ts=1700000200),
+            _sample_record(pass_seq=4, measured_ts=1700000900),
+        ]
+        report = svc.ingest(rows, flood_cutoff_ts=1700000200, flood_window_start_ts=1700000100)
+        self.assertEqual([c.pass_seq for c in report.accepted], [2, 3])
+        self.assertEqual(report.stale_dropped_count, 1)
+        self.assertEqual(report.causal_dropped_count, 1)
+
     def test_deterministic_sharding_and_permutation_invariance(self) -> None:
         svc = BladeCandidateIntakeService(IntakeConfig(num_shards=4))
         rows = [

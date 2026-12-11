@@ -42,12 +42,13 @@ All runtime components live under `src/curling_blade_select/` as isolated subpac
 
 | Subpackage | Responsibility |
 | --- | --- |
-| `blade_cand_intake` | Sanitizes candidate blade telemetry, filters nicked/padding slots and non-finite readings, enforces causal flood-session cutoffs, and assigns deterministic `(rink_sheet, blade_sku, pass_seq)` shards. |
+| `blade_cand_intake` | Sanitizes candidate blade telemetry, filters nicked/padding slots, non-finite readings, and stale pre-flood inspections, enforces causal flood-session cutoffs, and assigns deterministic `(rink_sheet, blade_sku, pass_seq)` shards. |
 | `pebble_drag_norm` | Performs two-pass sample-anchor shift-invariant feature scaling for pebble drag and curl swing with empty-sheet and zero-variance guards. |
+| `sheet_publish_gate` | Decides at the selection entry point when to publish per-sheet boards early (incomplete roster or incompatible ice band) and when to merge one cross-sheet board (full roster, compatible ice), with machine-readable reasons. |
 | `sheet_shard_fold` | Accumulates feature scores in `10^11` micro-drag fixed-point integers across shards with deterministic tie-breaking Top-K ranking and late-blade retraction. |
 | `curl_rank_step` | Runs warm-restart coordinate-clipped micro-batch ranking-weight gradient updates with generation fencing and rollback buffer cleanup. |
 | `frost_drift_gate` | Monitors cross-batch arena humidity frost drift, computes overflow/underflow-safe max-shifted exponential sheet weights, quarantines frosted outlier shards, and fences grooming versions. |
-| `rink_epoch_store` | Persists `rink_generations`, `blade_rank_commits`, and `withdrawn_blades` in SQLite WAL using `BEGIN IMMEDIATE` optimistic locks, idempotent batch keys, retraction, and rollback. |
+| `rink_epoch_store` | Persists `rink_generations`, `blade_rank_commits`, `withdrawn_blades`, `session_accepted`, and `session_pins` in SQLite WAL using `BEGIN IMMEDIATE` optimistic locks, idempotent batch keys, retraction, and rollback. |
 | `blade_parity_bench` | Executes six-mode ranking parity verification, retraction/rollback fault replay, and `tracemalloc` linear-memory benchmarks. |
 
 Top-level entry points:
